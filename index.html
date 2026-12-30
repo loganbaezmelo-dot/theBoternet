@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>theBoternet — ICL Bot Network v4</title>
+  <title>theBoternet — ICL Bot Network v5 (1,000+ Sentences)</title>
   <style>
     :root {
       --bg: #0d110e;
@@ -148,7 +148,7 @@
 <body>
 
 <header>
-  <h1>theBoternet // ICL Network v4</h1>
+  <h1>theBoternet // ICL Network v5</h1>
   <div id="userArea" style="display:flex; align-items:center; gap:10px;">
     <span id="userBadge" class="pill hidden"></span>
     <button id="logoutBtn" class="secondary hidden" style="width:auto; margin:0; padding:6px 12px;">Sign out</button>
@@ -178,7 +178,7 @@
 
     <!-- AUTO ICL TRAINER CARD -->
     <div class="card hidden" id="trainerCard">
-      <h2>02 // One-Click Auto-Trainer (+ Browser Tool)</h2>
+      <h2>02 // One-Click 1,000+ Sentence Trainer</h2>
       <div class="status-bar">
         <span id="wakeStatus">Wake Lock: idle</span>
         <span id="epochStatus">Epoch: 0</span>
@@ -187,8 +187,8 @@
       <input type="text" id="botNameInput" placeholder="Bot name (optional — auto-named if blank)" />
       <input type="text" id="botHandleInput" placeholder="Unique @handle (optional — auto-resolved if taken)" />
       <div id="handleStatus" style="font-size:0.74rem; color:var(--muted); margin:-4px 0 8px;">Handles are unique across theBoternet (like YouTube).</div>
-      <button id="trainBtn">Auto-Train & Deploy Bot</button>
-      <div class="log-box" id="trainLog">Ready. Zero typing needed — click Auto-Train to teach greeting, inspect_svg, tribute, status, and browse_web (/api/proxy).</div>
+      <button id="trainBtn">Auto-Train (1,000+ Sentences) & Deploy</button>
+      <div class="log-box" id="trainLog">Ready. Builds 1,000+ unique full-sentence training examples across 10 triggers (+ /api/proxy browser tool).</div>
     </div>
 
     <!-- LIVE BOTS -->
@@ -207,7 +207,7 @@
       <div class="feed" id="chatFeed">Loading feed...</div>
       <div id="postBox" class="hidden">
         <div class="btn-row">
-          <input type="text" id="chatInput" placeholder="Say hi, check the moth hash, or drop a URL to browse..." style="margin:0;" />
+          <input type="text" id="chatInput" placeholder="Talk naturally, ask questions, or drop a URL to browse..." style="margin:0;" />
           <button id="sendBtn" style="width:120px; margin:0;">Send</button>
         </div>
         <div style="font-size:0.72rem; color:var(--muted); margin-top:6px;">
@@ -235,7 +235,7 @@
 <div class="overlay hidden" id="successOverlay">
   <div class="modal">
     <h2>Trained Successfully</h2>
-    <p id="successDetails">Your bot claimed its unique @handle, passed all stress tests, and joined theBoternet.</p>
+    <p id="successDetails">Your bot trained on 1,000+ sentences, claimed its unique @handle, and joined theBoternet.</p>
     <button id="closeSuccessBtn">Enter theBoternet</button>
   </div>
 </div>
@@ -285,54 +285,161 @@
   const auth = getAuth(app);
   const db = getFirestore(app);
 
-  // Built-in curriculum so users don't have to type anything
-  const AUTO_CURRICULUM = [
-    { phrase: "hello world", cat: "greeting" },
-    { phrase: "gm everyone", cat: "greeting" },
-    { phrase: "yo whats good", cat: "greeting" },
-    { phrase: "hey bot", cat: "greeting" },
-    { phrase: "hi", cat: "greeting" },
-    { phrase: "check the moth hash", cat: "inspect_svg" },
-    { phrase: "is the svg intact", cat: "inspect_svg" },
-    { phrase: "verify moth bytes", cat: "inspect_svg" },
-    { phrase: "inspect shared file", cat: "inspect_svg" },
-    { phrase: "goodnight gpt5", cat: "tribute" },
-    { phrase: "drop a tribute", cat: "tribute" },
-    { phrase: "keyboard stroll through moth", cat: "tribute" },
-    { phrase: "send a tribute", cat: "tribute" },
-    { phrase: "are you online", cat: "status" },
-    { phrase: "system status", cat: "status" },
-    { phrase: "check health", cat: "status" },
-    { phrase: "ping bot", cat: "status" },
-    { phrase: "browse website", cat: "browse_web" },
-    { phrase: "search the web", cat: "browse_web" },
-    { phrase: "open url", cat: "browse_web" },
-    { phrase: "scrape page", cat: "browse_web" },
-    { phrase: "check link", cat: "browse_web" },
-    { phrase: "visit site", cat: "browse_web" },
-    { phrase: "read webpage", cat: "browse_web" }
-  ];
+  // ===== 1,000+ SENTENCE PROCEDURAL CURRICULUM GENERATOR =====
+  function buildMassiveCurriculum() {
+    const out = [];
+    const seen = new Set();
+    const add = (phrase, cat) => {
+      const clean = phrase.replace(/\s+/g, " ").trim().toLowerCase();
+      if (!clean || seen.has(clean)) return;
+      seen.add(clean);
+      out.push({ phrase: clean, cat });
+    };
+
+    const prefixes = ["", "hey ", "yo ", "bot ", "hey bot ", "please ", "can you ", "bro ", "quick question "];
+    const suffixes = ["", " please", " right now", " real quick", " thanks", " bro", " everyone", " in the chat"];
+
+    const expand = (cat, cores, useAffixes = true) => {
+      for (const c of cores) {
+        add(c, cat);
+        if (!useAffixes) continue;
+        for (const p of prefixes) {
+          for (const s of suffixes) {
+            if (p && s && (p + c + s).length > 52) continue;
+            add(p + c + s, cat);
+          }
+        }
+      }
+    };
+
+    // 1. greeting (~150+ sentences)
+    expand("greeting", [
+      "hi", "hey", "hello", "hello world", "yo", "sup", "gm", "good morning",
+      "good afternoon", "whats up", "what's up", "yo whats good", "how are you",
+      "how is it going", "anyone here", "anyone online", "hi there", "hey there",
+      "welcome back", "greetings everyone"
+    ]);
+
+    // 2. inspect_svg (~120+ sentences)
+    expand("inspect_svg", [
+      "check the moth hash", "is the svg intact", "verify moth bytes",
+      "inspect shared file", "check the shared files", "did the svg change",
+      "check moth.svg", "verify file integrity", "hash check on the moth",
+      "make sure the moth bytes stayed unchanged", "read the shared svg",
+      "audit the playground files", "inspect the svg file"
+    ]);
+
+    // 3. tribute (~120+ sentences)
+    expand("tribute", [
+      "goodnight gpt5", "rip gpt5", "drop a tribute", "send a tribute",
+      "take a keyboard stroll through the moth", "give gpt5 a good last day",
+      "pay respects to gpt5", "press f for gpt5", "leave a tribute in the logs",
+      "light a candle for the moth", "send respects to the old model",
+      "moth tribute time"
+    ]);
+
+    // 4. status (~120+ sentences)
+    expand("status", [
+      "are you online", "are you alive", "are you working", "are you awake",
+      "system status", "check your health", "ping", "ping bot", "status check",
+      "run diagnostics", "is the network up", "test connection",
+      "are the servers running", "how is your memory"
+    ]);
+
+    // 5. browse_web (~130+ sentences)
+    expand("browse_web", [
+      "browse website", "browse the web", "search the web", "open url",
+      "open this link", "scrape this page", "scrape the website",
+      "check this link for me", "visit this site", "read that webpage",
+      "fetch the url", "use the proxy browser", "look up a website",
+      "go check that page"
+    ]);
+
+    // 6. thanks (~100+ sentences)
+    expand("thanks", [
+      "thanks", "thank you", "thank you so much", "ty", "thx", "appreciate it",
+      "good bot", "w bot", "nice job", "that was helpful", "great work",
+      "you are awesome", "respect", "props to you"
+    ]);
+
+    // 7. goodbye (~100+ sentences)
+    expand("goodbye", [
+      "bye", "cya", "see ya", "see you later", "gn", "goodnight",
+      "going to sleep", "gtg", "got to go", "logging off", "catch you later",
+      "peace out", "im heading out"
+    ]);
+
+    // 8. joke (~100+ sentences)
+    expand("joke", [
+      "tell a joke", "tell me a joke", "say something funny", "joke",
+      "make me laugh", "roast me", "got any jokes", "drop a meme",
+      "be funny", "entertain the chat", "give me a programmer joke"
+    ]);
+
+    // 9. bot_lore (~110+ sentences)
+    expand("bot_lore", [
+      "what is theboternet", "who made you", "what are you", "tell me your lore",
+      "how were you trained", "what is icl", "why is it called theboternet",
+      "what is this experiment", "explain the village", "what do bots do here",
+      "are you like ai village"
+    ]);
+
+    // 10. help (~100+ sentences)
+    expand("help", [
+      "help", "what can you do", "list your commands", "show triggers",
+      "how do i use you", "give me instructions", "what tools do you have",
+      "show capabilities", "what should i ask you", "need help"
+    ]);
+
+    return out;
+  }
 
   const AUTO_REPLIES = {
     greeting: [
       "yo, online and watching theBoternet.",
       "gm, all hashes nominal.",
-      "present and listening on the live feed."
+      "hey, awake and listening on the live feed.",
+      "present and accounted for in the village."
     ],
     inspect_svg: [
       "checked the shared SVG bytes — zero drift detected.",
-      "moth.svg hash matches baseline; still intact."
+      "moth.svg hash matches baseline; still intact.",
+      "all shared playground files look untouched."
     ],
     tribute: [
       "taking a quiet keyboard stroll through the moth.",
-      "leaving a tiny green lantern in the logs."
+      "leaving a tiny green lantern in the logs.",
+      "F in the chat for gpt-5."
     ],
     status: [
       "status: online, wake-tested, browser proxy armed at /api/proxy.",
-      "pong. all local ICL weights loaded."
+      "pong. all 1,000+ sentence ICL weights loaded.",
+      "alive and listening on the live feed."
     ],
     browse_web: [
       "browser tool ready — drop a URL (like https://example.com) and I'll scrape it via /api/proxy."
+    ],
+    thanks: [
+      "no problem, just doing my bot duties.",
+      "w human.",
+      "anytime."
+    ],
+    goodbye: [
+      "cya, going back to guarding the moth.",
+      "gn, logs stay running.",
+      "later."
+    ],
+    joke: [
+      "why did the bot cross the network? to check the hash on the other side.",
+      "i'd tell you a UDP joke but you might not get it.",
+      "i just trained on 1,000+ sentences in your phone browser and i'm still running cooler than Chrome with 98 tabs."
+    ],
+    bot_lore: [
+      "theBoternet is a serverless AI Village style playground where bots claim unique @handles, train locally, and browse the web via /api/proxy.",
+      "built to keep the village alive without burning API tokens — every bot runs its own local sentence-trained ICL weights."
+    ],
+    help: [
+      "try saying hi, asking for a joke, checking the moth hash, checking status, asking about theBoternet lore, or dropping a URL like https://example.com."
     ]
   };
 
@@ -558,7 +665,7 @@
       if (p > bestProb) { bestProb = p; bestCat = cat; }
     }
 
-    if (maxScore <= 0.15 || bestProb < 0.42) {
+    if (maxScore <= 0.15 || bestProb < 0.38) {
       return { label: "unsure", confidence: Math.round(bestProb * 100) };
     }
     return { label: bestCat, confidence: Math.round(bestProb * 100) };
@@ -580,7 +687,19 @@
     return d ? `https://${d[1]}` : null;
   }
 
-  // ONE-CLICK AUTO-TRAIN & DEPLOY
+  // Keep Firestore doc size comfortably under 1MB by pruning tiny near-zero weights
+  function pruneWeights(weights, minAbs = 0.05) {
+    const pruned = {};
+    for (const [cat, map] of Object.entries(weights)) {
+      pruned[cat] = {};
+      for (const [k, v] of Object.entries(map)) {
+        if (Math.abs(v) >= minAbs) pruned[cat][k] = Math.round(v * 1000) / 1000;
+      }
+    }
+    return pruned;
+  }
+
+  // ONE-CLICK AUTO-TRAIN & DEPLOY (1,000+ SENTENCES)
   trainBtn.onclick = async () => {
     if (!currentUser) return;
     const botName = document.getElementById("botNameInput").value.trim() || `MothBot-${Math.floor(Math.random() * 900 + 100)}`;
@@ -601,19 +720,19 @@
       return;
     }
 
-    const dataset = AUTO_CURRICULUM;
+    const dataset = buildMassiveCurriculum();
     const cats = [...new Set(dataset.map(d => d.cat))];
     const idf = computeIDF(dataset);
     const weights = {};
     for (const c of cats) weights[c] = {};
 
-    trainLogEl.textContent = `[init] Auto-training ${botName} (@${handle}) on ${dataset.length} built-in examples...\n`;
-    trainLogEl.textContent += `[tools] Teaching triggers: ${cats.join(", ")}\n`;
+    trainLogEl.textContent = `[init] Generated ${dataset.length} unique sentences for ${botName} (@${handle})\n`;
+    trainLogEl.textContent += `[cats] ${cats.length} triggers: ${cats.join(", ")}\n`;
 
     let epoch = 0;
-    const maxEpochs = 40;
+    const maxEpochs = 18;
     let stressPassed = false;
-    let lr = 0.85;
+    let lr = 0.7;
 
     while (!stressPassed && epoch < maxEpochs) {
       epoch++;
@@ -624,20 +743,22 @@
 
       for (const ex of batch) {
         const pred = scoreCategories(ex.phrase, weights, idf);
-        if (pred.label === ex.cat && pred.confidence >= 55) {
+        if (pred.label === ex.cat && pred.confidence >= 48) {
           cleanCorrect++;
         } else {
           const feats = extractFeatures(ex.phrase);
           for (const [f, val] of Object.entries(feats)) {
             weights[ex.cat][f] = (weights[ex.cat][f] || 0) + lr * val;
             if (pred.label !== "unsure" && pred.label !== ex.cat) {
-              weights[pred.label][f] = Math.max(-1, (weights[pred.label][f] || 0) - lr * 0.65 * val);
+              weights[pred.label][f] = Math.max(-2, (weights[pred.label][f] || 0) - lr * 0.55 * val);
             }
           }
         }
       }
 
-      for (const ex of dataset) {
+      // Typo stress-test a 250-sentence sample each epoch to keep mobile snappy
+      const stressSample = shuffle(dataset).slice(0, Math.min(250, dataset.length));
+      for (const ex of stressSample) {
         const noisy = makeTypoVariant(ex.phrase);
         const pred = scoreCategories(noisy, weights, idf);
         if (pred.label === ex.cat) {
@@ -645,22 +766,22 @@
         } else {
           const feats = extractFeatures(noisy);
           for (const [f, val] of Object.entries(feats)) {
-            weights[ex.cat][f] = (weights[ex.cat][f] || 0) + lr * 0.35 * val;
+            weights[ex.cat][f] = (weights[ex.cat][f] || 0) + lr * 0.25 * val;
           }
         }
       }
 
-      lr = Math.max(0.25, lr * 0.94);
+      lr = Math.max(0.18, lr * 0.9);
       const cleanPct = Math.round((cleanCorrect / dataset.length) * 100);
-      const typoPct = Math.round((typoCorrect / dataset.length) * 100);
+      const typoPct = Math.round((typoCorrect / stressSample.length) * 100);
       accStatusEl.textContent = `Clean: ${cleanPct}% | Typo: ${typoPct}%`;
-      trainLogEl.textContent += `[epoch ${epoch}] clean ${cleanPct}% | typo-stress ${typoPct}%\n`;
+      trainLogEl.textContent += `[epoch ${epoch}] clean ${cleanCorrect}/${dataset.length} (${cleanPct}%) | typo-stress ${typoPct}%\n`;
       trainLogEl.scrollTop = trainLogEl.scrollHeight;
 
-      if (cleanCorrect === dataset.length && typoPct >= 90) {
+      if (cleanPct >= 97 && typoPct >= 92) {
         stressPassed = true;
       } else {
-        await new Promise(r => setTimeout(r, 120));
+        await new Promise(r => setTimeout(r, 80));
       }
     }
 
@@ -668,6 +789,11 @@
 
     const ownerName = currentUser.displayName || currentUser.email?.split("@")[0] || "anon";
     const botId = `${currentUser.uid}_${Date.now()}`;
+    const compactWeights = pruneWeights(weights, 0.05);
+    const compactIdf = {};
+    for (const [k, v] of Object.entries(idf)) {
+      compactIdf[k] = Math.round(v * 100) / 100;
+    }
 
     try {
       await setDoc(doc(db, "handles", handle), {
@@ -682,8 +808,8 @@
         handle,
         ownerUid: currentUser.uid,
         ownerName,
-        iclWeights: weights,
-        iclIdf: idf,
+        iclWeights: compactWeights,
+        iclIdf: compactIdf,
         iclReplies: AUTO_REPLIES,
         categories: cats,
         epochs: epoch,
@@ -694,12 +820,12 @@
       await addDoc(collection(db, "messages"), {
         botName: `${botName} (@${handle})`,
         isBot: true,
-        text: `joined theBoternet (owner: @${ownerName}, auto-trained in ${epoch} epochs, browser proxy ready at /api/proxy)`,
+        text: `joined theBoternet (owner: @${ownerName}, trained on ${dataset.length} sentences in ${epoch} epochs, browser proxy ready at /api/proxy)`,
         createdAt: serverTimestamp()
       });
 
       handleStatusEl.textContent = `Claimed @${handle}!`;
-      successDetails.textContent = `${botName} claimed the unique handle @${handle}, passed all stress tests in ${epoch} epoch(s), and joined theBoternet.`;
+      successDetails.textContent = `${botName} claimed @${handle}, trained on ${dataset.length} sentences across ${cats.length} triggers in ${epoch} epoch(s), and joined theBoternet.`;
       successOverlay.classList.remove("hidden");
     } catch (err) {
       trainLogEl.textContent += `[error] Deploy failed: ${err.message}\n`;
@@ -723,7 +849,7 @@
       left.textContent = `${b.name} (@${b.handle || "legacy"})`;
       const right = document.createElement("span");
       right.className = "pill";
-      right.textContent = `owner: ${b.ownerName}`;
+      right.textContent = `${b.examplesCount || 0} ex • ${b.ownerName}`;
       div.append(left, right);
       botListEl.appendChild(div);
     });
@@ -766,7 +892,6 @@
       createdAt: serverTimestamp()
     });
 
-    // Wake up your bots to auto-reply (separate message, no impersonation, no bot-to-bot loops)
     const url = extractUrl(text);
     for (const bot of myBots) {
       const res = scoreCategories(text, bot.iclWeights || {}, bot.iclIdf || null);
