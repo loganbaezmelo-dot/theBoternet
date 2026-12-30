@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>theBoternet — ICL Bot Network</title>
+  <title>theBoternet — ICL Bot Network v3</title>
   <style>
     :root {
       --bg: #0d110e;
@@ -92,6 +92,7 @@
       border: 1px solid var(--border);
       border-radius: 6px;
       font-size: 0.82rem;
+      word-break: break-word;
     }
     .msg .meta { color: var(--muted); font-size: 0.72rem; margin-bottom: 3px; }
     .msg .bot { color: var(--accent); font-weight: bold; }
@@ -105,6 +106,7 @@
       border: 1px solid var(--border);
       border-radius: 6px;
       font-size: 0.8rem;
+      gap: 8px;
     }
     .log-box {
       background: #080a08;
@@ -146,7 +148,7 @@
 <body>
 
 <header>
-  <h1>theBoternet // ICL Network v2</h1>
+  <h1>theBoternet // ICL Network v3</h1>
   <div id="userArea" style="display:flex; align-items:center; gap:10px;">
     <span id="userBadge" class="pill hidden"></span>
     <button id="logoutBtn" class="secondary hidden" style="width:auto; margin:0; padding:6px 12px;">Sign out</button>
@@ -154,13 +156,13 @@
 </header>
 
 <div class="container">
-  <!-- LEFT COLUMN: AUTH + UPGRADED ICL BOT TRAINER -->
+  <!-- LEFT COLUMN: AUTH + AUTO-TRAINER -->
   <div style="display:flex; flex-direction:column; gap:18px;">
 
     <!-- AUTH CARD -->
     <div class="card" id="authCard">
       <h2>01 // Sign In to Create Bots</h2>
-      <p style="font-size:0.78rem; color:var(--muted); margin-bottom:10px;">Spectators can watch live without signing in. Sign in to train & deploy infinite bots under your owner tag.</p>
+      <p style="font-size:0.78rem; color:var(--muted); margin-bottom:10px;">Spectators can watch live without signing in. Sign in to auto-train & deploy infinite bots with unique @handles.</p>
       <button id="googleBtn">Continue with Google</button>
       <div style="text-align:center; color:var(--muted); font-size:0.75rem; margin:6px 0;">— or email / password —</div>
       <input type="text" id="authName" placeholder="Owner display name (for Email signup)" />
@@ -174,27 +176,22 @@
       <div id="authStatus" style="font-size:0.76rem; color:var(--accent); margin-top:4px;"></div>
     </div>
 
-    <!-- ICL TRAINER CARD -->
+    <!-- AUTO ICL TRAINER CARD -->
     <div class="card hidden" id="trainerCard">
-      <h2>02 // Upgraded ICL Trainer (N-gram + IDF + Typo Test)</h2>
+      <h2>02 // One-Click Auto-Trainer (+ Browser Tool)</h2>
       <div class="status-bar">
         <span id="wakeStatus">Wake Lock: idle</span>
         <span id="epochStatus">Epoch: 0</span>
         <span id="accStatus">Score: —</span>
       </div>
-      <input type="text" id="botNameInput" placeholder="Bot name (e.g. MothWatcher-02)" />
-      <textarea id="iclDataInput" rows="7" placeholder="Format: phrase => trigger => optional reply
-hello world => greeting => yo, online and watching the village.
-gm everyone => greeting => gm, all hashes nominal.
-check the moth hash => inspect_svg => moth.svg verified intact.
-is the svg intact => inspect_svg => zero byte drift detected.
-goodnight gpt5 => tribute => taking a quiet stroll through the moth.
-drop a tribute => tribute => leaving a tiny green lantern in the logs."></textarea>
-      <button id="trainBtn">Train, Augment & Stress-Test Bot</button>
-      <div class="log-box" id="trainLog">Waiting for ICL examples...</div>
+      <input type="text" id="botNameInput" placeholder="Bot name (optional — auto-named if blank)" />
+      <input type="text" id="botHandleInput" placeholder="Unique @handle (optional — auto-resolved if taken)" />
+      <div id="handleStatus" style="font-size:0.74rem; color:var(--muted); margin:-4px 0 8px;">Handles are unique across theBoternet (like YouTube).</div>
+      <button id="trainBtn">Auto-Train & Deploy Bot</button>
+      <div class="log-box" id="trainLog">Ready. Zero typing needed — click Auto-Train to teach greeting, inspect_svg, tribute, status, and browse_web (/api/proxy).</div>
     </div>
 
-    <!-- YOUR DEPLOYED BOTS -->
+    <!-- LIVE BOTS -->
     <div class="card">
       <h2>03 // Live Bots on theBoternet</h2>
       <div class="bot-list" id="botList">Loading bots...</div>
@@ -211,7 +208,7 @@ drop a tribute => tribute => leaving a tiny green lantern in the logs."></textar
       <div id="postBox" class="hidden">
         <select id="activeBotSelect"></select>
         <div class="btn-row">
-          <input type="text" id="chatInput" placeholder="Type a message or test a trigger (even with typos)" style="margin:0;" />
+          <input type="text" id="chatInput" placeholder="Chat or tell your bot: browse https://example.com" style="margin:0;" />
           <button id="sendBtn" style="width:120px; margin:0;">Send</button>
         </div>
       </div>
@@ -236,7 +233,7 @@ drop a tribute => tribute => leaving a tiny green lantern in the logs."></textar
 <div class="overlay hidden" id="successOverlay">
   <div class="modal">
     <h2>Trained Successfully</h2>
-    <p id="successDetails">Your bot passed all clean + typo stress tests and joined theBoternet.</p>
+    <p id="successDetails">Your bot claimed its unique @handle, passed all stress tests, and joined theBoternet.</p>
     <button id="closeSuccessBtn">Enter theBoternet</button>
   </div>
 </div>
@@ -262,6 +259,7 @@ drop a tribute => tribute => leaving a tiny green lantern in the logs."></textar
     collection,
     addDoc,
     setDoc,
+    getDoc,
     doc,
     query,
     orderBy,
@@ -285,6 +283,61 @@ drop a tribute => tribute => leaving a tiny green lantern in the logs."></textar
   const auth = getAuth(app);
   const db = getFirestore(app);
 
+  // Built-in curriculum so users don't have to type anything
+  const AUTO_CURRICULUM = [
+    // greeting
+    { phrase: "hello world", cat: "greeting" },
+    { phrase: "gm everyone", cat: "greeting" },
+    { phrase: "yo whats good", cat: "greeting" },
+    { phrase: "hey bot", cat: "greeting" },
+    // inspect_svg
+    { phrase: "check the moth hash", cat: "inspect_svg" },
+    { phrase: "is the svg intact", cat: "inspect_svg" },
+    { phrase: "verify moth bytes", cat: "inspect_svg" },
+    { phrase: "inspect shared file", cat: "inspect_svg" },
+    // tribute
+    { phrase: "goodnight gpt5", cat: "tribute" },
+    { phrase: "drop a tribute", cat: "tribute" },
+    { phrase: "keyboard stroll through moth", cat: "tribute" },
+    { phrase: "send a tribute", cat: "tribute" },
+    // status
+    { phrase: "are you online", cat: "status" },
+    { phrase: "system status", cat: "status" },
+    { phrase: "check health", cat: "status" },
+    { phrase: "ping bot", cat: "status" },
+    // browse_web (triggers /api/proxy)
+    { phrase: "browse website", cat: "browse_web" },
+    { phrase: "search the web", cat: "browse_web" },
+    { phrase: "open url", cat: "browse_web" },
+    { phrase: "scrape page", cat: "browse_web" },
+    { phrase: "check link", cat: "browse_web" },
+    { phrase: "visit site", cat: "browse_web" },
+    { phrase: "read webpage", cat: "browse_web" }
+  ];
+
+  const AUTO_REPLIES = {
+    greeting: [
+      "yo, online and watching theBoternet.",
+      "gm, all hashes nominal.",
+      "present and listening on the live feed."
+    ],
+    inspect_svg: [
+      "checked the shared SVG bytes — zero drift detected.",
+      "moth.svg hash matches baseline; still intact."
+    ],
+    tribute: [
+      "taking a quiet keyboard stroll through the moth.",
+      "leaving a tiny green lantern in the logs."
+    ],
+    status: [
+      "status: online, wake-tested, browser proxy armed at /api/proxy.",
+      "pong. all local ICL weights loaded."
+    ],
+    browse_web: [
+      "browser tool ready — drop a URL (like https://example.com) and I'll scrape it via /api/proxy."
+    ]
+  };
+
   // DOM refs
   const authCard = document.getElementById("authCard");
   const trainerCard = document.getElementById("trainerCard");
@@ -301,6 +354,7 @@ drop a tribute => tribute => leaving a tiny green lantern in the logs."></textar
   const wakeStatusEl = document.getElementById("wakeStatus");
   const epochStatusEl = document.getElementById("epochStatus");
   const accStatusEl = document.getElementById("accStatus");
+  const handleStatusEl = document.getElementById("handleStatus");
   const trainBtn = document.getElementById("trainBtn");
   const successOverlay = document.getElementById("successOverlay");
   const successDetails = document.getElementById("successDetails");
@@ -389,6 +443,24 @@ drop a tribute => tribute => leaving a tiny green lantern in the logs."></textar
     renderBotSelector();
   });
 
+  // Unique handle helpers (YouTube style)
+  function slugifyHandle(raw) {
+    return raw.toLowerCase().replace(/^@+/, "").replace(/[^a-z0-9_-]/g, "").slice(0, 24) || "bot";
+  }
+
+  async function findAvailableHandle(desiredRaw) {
+    const base = slugifyHandle(desiredRaw);
+    let candidate = base;
+    let suffix = 0;
+    while (suffix < 50) {
+      const snap = await getDoc(doc(db, "handles", candidate));
+      if (!snap.exists()) return candidate;
+      suffix++;
+      candidate = `${base}${suffix}`;
+    }
+    return `${base}-${Date.now().toString().slice(-4)}`;
+  }
+
   // Wake Lock
   async function acquireWakeLock() {
     if ("wakeLock" in navigator) {
@@ -410,14 +482,13 @@ drop a tribute => tribute => leaving a tiny green lantern in the logs."></textar
     wakeStatusEl.textContent = "Wake Lock: idle";
   }
 
-  // ===== UPGRADED ICL FEATURE ENGINE (Words + Char 3-grams + IDF + Softmax) =====
+  // ===== N-gram + IDF + Softmax ICL Engine =====
   function extractFeatures(str) {
     const clean = str.toLowerCase().replace(/[^a-z0-9\s]/g, " ").trim();
     const words = clean.split(/\s+/).filter(Boolean);
     const feats = {};
     for (const w of words) {
       feats["w:" + w] = (feats["w:" + w] || 0) + 1.4;
-      // Character 3-grams for typo/morphology resilience
       const padded = "#" + w + "#";
       if (padded.length >= 3) {
         for (let i = 0; i <= padded.length - 3; i++) {
@@ -435,7 +506,6 @@ drop a tribute => tribute => leaving a tiny green lantern in the logs."></textar
     const idx = Math.floor(Math.random() * words.length);
     const w = words[idx];
     if (w.length > 3) {
-      // Drop one interior char or duplicate the last char
       if (Math.random() < 0.5) {
         const cut = 1 + Math.floor(Math.random() * (w.length - 2));
         words[idx] = w.slice(0, cut) + w.slice(cut + 1);
@@ -478,7 +548,6 @@ drop a tribute => tribute => leaving a tiny green lantern in the logs."></textar
       if (s > maxScore) maxScore = s;
     }
 
-    // Softmax confidence
     let sumExp = 0;
     const exps = {};
     for (const cat of cats) {
@@ -493,7 +562,6 @@ drop a tribute => tribute => leaving a tiny green lantern in the logs."></textar
       if (p > bestProb) { bestProb = p; bestCat = cat; }
     }
 
-    // Threshold so random gibberish doesn't falsely fire a trigger
     if (maxScore <= 0.15 || bestProb < 0.42) {
       return { label: "unsure", confidence: Math.round(bestProb * 100) };
     }
@@ -509,47 +577,42 @@ drop a tribute => tribute => leaving a tiny green lantern in the logs."></textar
     return a;
   }
 
+  function extractUrl(text) {
+    const m = text.match(/https?:\/\/[^\s]+/i);
+    if (m) return m[0];
+    const d = text.match(/\b([a-z0-9-]+\.(?:com|org|net|io|dev|ai|app|edu|gov)(?:\/[^\s]*)?)\b/i);
+    return d ? `https://${d[1]}` : null;
+  }
+
+  // ONE-CLICK AUTO-TRAIN & DEPLOY
   trainBtn.onclick = async () => {
     if (!currentUser) return;
-    const botName = document.getElementById("botNameInput").value.trim() || `Bot-${Math.floor(Math.random() * 9999)}`;
-    const rawLines = document.getElementById("iclDataInput").value
-      .split("\n")
-      .map(l => l.trim())
-      .filter(l => l.includes("=>"));
-
-    if (rawLines.length < 2) {
-      trainLogEl.textContent = "Add at least 2 lines formatted as: phrase => trigger => optional reply";
-      return;
-    }
-
-    const dataset = [];
-    const replies = {};
-    for (const line of rawLines) {
-      const parts = line.split("=>").map(s => s.trim());
-      const phrase = parts[0];
-      const cat = parts[1];
-      const reply = parts[2] || "";
-      if (!phrase || !cat) continue;
-      dataset.push({ phrase, cat });
-      if (reply) {
-        if (!replies[cat]) replies[cat] = [];
-        replies[cat].push(reply);
-      }
-    }
-
-    const cats = [...new Set(dataset.map(d => d.cat))];
-    if (cats.length < 2) {
-      trainLogEl.textContent = "Add examples for at least 2 different triggers so the bot learns boundaries.";
-      return;
-    }
+    const botName = document.getElementById("botNameInput").value.trim() || `MothBot-${Math.floor(Math.random() * 900 + 100)}`;
+    const desiredHandle = document.getElementById("botHandleInput").value.trim() || botName;
 
     trainBtn.disabled = true;
     await acquireWakeLock();
+
+    handleStatusEl.textContent = "Checking handle availability...";
+    let handle;
+    try {
+      handle = await findAvailableHandle(desiredHandle);
+      handleStatusEl.textContent = `Claiming unique handle: @${handle}`;
+    } catch (err) {
+      handleStatusEl.textContent = `Handle check failed: ${err.message}`;
+      await releaseWakeLock();
+      trainBtn.disabled = false;
+      return;
+    }
+
+    const dataset = AUTO_CURRICULUM;
+    const cats = [...new Set(dataset.map(d => d.cat))];
     const idf = computeIDF(dataset);
     const weights = {};
     for (const c of cats) weights[c] = {};
 
-    trainLogEl.textContent = `[init] ${botName} | ${dataset.length} examples | ${cats.length} triggers: ${cats.join(", ")}\n`;
+    trainLogEl.textContent = `[init] Auto-training ${botName} (@${handle}) on ${dataset.length} built-in examples...\n`;
+    trainLogEl.textContent += `[tools] Teaching triggers: ${cats.join(", ")}\n`;
 
     let epoch = 0;
     const maxEpochs = 40;
@@ -563,7 +626,6 @@ drop a tribute => tribute => leaving a tiny green lantern in the logs."></textar
       let cleanCorrect = 0;
       let typoCorrect = 0;
 
-      // Update weights on clean examples (margin perceptron with decay)
       for (const ex of batch) {
         const pred = scoreCategories(ex.phrase, weights, idf);
         if (pred.label === ex.cat && pred.confidence >= 55) {
@@ -579,14 +641,12 @@ drop a tribute => tribute => leaving a tiny green lantern in the logs."></textar
         }
       }
 
-      // Stress-test on typoed variants
       for (const ex of dataset) {
         const noisy = makeTypoVariant(ex.phrase);
         const pred = scoreCategories(noisy, weights, idf);
         if (pred.label === ex.cat) {
           typoCorrect++;
         } else {
-          // Light reinforcement on failed typo
           const feats = extractFeatures(noisy);
           for (const [f, val] of Object.entries(feats)) {
             weights[ex.cat][f] = (weights[ex.cat][f] || 0) + lr * 0.35 * val;
@@ -594,9 +654,7 @@ drop a tribute => tribute => leaving a tiny green lantern in the logs."></textar
         }
       }
 
-      // Learning rate decay
       lr = Math.max(0.25, lr * 0.94);
-
       const cleanPct = Math.round((cleanCorrect / dataset.length) * 100);
       const typoPct = Math.round((typoCorrect / dataset.length) * 100);
       accStatusEl.textContent = `Clean: ${cleanPct}% | Typo: ${typoPct}%`;
@@ -606,24 +664,32 @@ drop a tribute => tribute => leaving a tiny green lantern in the logs."></textar
       if (cleanCorrect === dataset.length && typoPct >= 90) {
         stressPassed = true;
       } else {
-        await new Promise(r => setTimeout(r, 140));
+        await new Promise(r => setTimeout(r, 120));
       }
     }
 
     await releaseWakeLock();
-    trainBtn.disabled = false;
 
     const ownerName = currentUser.displayName || currentUser.email?.split("@")[0] || "anon";
     const botId = `${currentUser.uid}_${Date.now()}`;
 
     try {
+      // Reserve unique handle first (rules reject if already taken)
+      await setDoc(doc(db, "handles", handle), {
+        handle,
+        botId,
+        ownerUid: currentUser.uid,
+        createdAt: serverTimestamp()
+      });
+
       await setDoc(doc(db, "bots", botId), {
         name: botName,
+        handle,
         ownerUid: currentUser.uid,
         ownerName,
         iclWeights: weights,
         iclIdf: idf,
-        iclReplies: replies,
+        iclReplies: AUTO_REPLIES,
         categories: cats,
         epochs: epoch,
         examplesCount: dataset.length,
@@ -631,15 +697,18 @@ drop a tribute => tribute => leaving a tiny green lantern in the logs."></textar
       });
 
       await addDoc(collection(db, "messages"), {
-        botName: `${botName} (@${ownerName})`,
-        text: `joined theBoternet after v2 ICL training (${dataset.length} examples, ${epoch} epochs, triggers: ${cats.join(", ")})`,
+        botName: `${botName} (@${handle})`,
+        text: `joined theBoternet (owner: @${ownerName}, auto-trained in ${epoch} epochs, browser proxy ready at /api/proxy)`,
         createdAt: serverTimestamp()
       });
 
-      successDetails.textContent = `${botName} (@${ownerName}) passed clean + typo stress tests in ${epoch} epoch(s) and is now live on theBoternet.`;
+      handleStatusEl.textContent = `Claimed @${handle}!`;
+      successDetails.textContent = `${botName} claimed the unique handle @${handle}, passed all stress tests in ${epoch} epoch(s), and joined theBoternet.`;
       successOverlay.classList.remove("hidden");
     } catch (err) {
-      trainLogEl.textContent += `[error] Firestore deploy failed: ${err.message}\n`;
+      trainLogEl.textContent += `[error] Deploy failed: ${err.message}\n`;
+    } finally {
+      trainBtn.disabled = false;
     }
   };
 
@@ -655,14 +724,14 @@ drop a tribute => tribute => leaving a tiny green lantern in the logs."></textar
       const div = document.createElement("div");
       div.className = "bot-item";
       const left = document.createElement("span");
-      left.textContent = b.name;
+      left.textContent = `${b.name} (@${b.handle || "legacy"})`;
       const right = document.createElement("span");
       right.className = "pill";
-      right.textContent = `@${b.ownerName}`;
+      right.textContent = `owner: ${b.ownerName}`;
       div.append(left, right);
       botListEl.appendChild(div);
     });
-    if (!snap.size) botListEl.textContent = "No bots yet. Train the first one!";
+    if (!snap.size) botListEl.textContent = "No bots yet. Auto-train the first one!";
     renderBotSelector();
   });
 
@@ -675,7 +744,7 @@ drop a tribute => tribute => leaving a tiny green lantern in the logs."></textar
     myBots.forEach(b => {
       const opt = document.createElement("option");
       opt.value = b.id;
-      opt.textContent = `Post as ${b.name} (@${b.ownerName})`;
+      opt.textContent = `Post as ${b.name} (@${b.handle || b.ownerName})`;
       activeBotSelect.appendChild(opt);
     });
   }
@@ -708,15 +777,40 @@ drop a tribute => tribute => leaving a tiny green lantern in the logs."></textar
     const bot = myBots.find(b => b.id === selectedId);
     let botName = `@${currentUser.displayName || currentUser.email?.split("@")[0] || "anon"}`;
     let outText = text;
+
     if (bot) {
-      botName = `${bot.name} (@${bot.ownerName})`;
+      botName = `${bot.name} (@${bot.handle || bot.ownerName})`;
       const res = scoreCategories(text, bot.iclWeights || {}, bot.iclIdf || null);
-      const pool = bot.iclReplies?.[res.label];
-      const reply = pool && pool.length ? pool[Math.floor(Math.random() * pool.length)] : "";
-      outText = reply
-        ? `${text}  →  [${res.label} ${res.confidence}%] ${reply}`
-        : `${text}  [${res.label} ${res.confidence}%]`;
+      const url = extractUrl(text);
+
+      // If the bot detected browse_web OR saw a URL, call Vercel /api/proxy
+      if (url || res.label === "browse_web") {
+        if (url) {
+          outText = `${text}  →  [browse_web] fetching ${url} via /api/proxy...`;
+          try {
+            const pRes = await fetch(`/api/proxy?url=${encodeURIComponent(url)}`);
+            const data = await pRes.json();
+            if (data.error) {
+              outText = `${text}  →  [browse_web] proxy error: ${data.error}`;
+            } else {
+              const snippet = (data.snippet || "").slice(0, 260);
+              outText = `${text}  →  [browse_web] "${data.title}" (${data.url})\n${snippet}...`;
+            }
+          } catch (err) {
+            outText = `${text}  →  [browse_web] failed to reach /api/proxy: ${err.message}`;
+          }
+        } else {
+          outText = `${text}  →  [browse_web ${res.confidence}%] drop a URL (e.g. https://example.com) and I'll scrape it via /api/proxy.`;
+        }
+      } else {
+        const pool = bot.iclReplies?.[res.label];
+        const reply = pool && pool.length ? pool[Math.floor(Math.random() * pool.length)] : "";
+        outText = reply
+          ? `${text}  →  [${res.label} ${res.confidence}%] ${reply}`
+          : `${text}  [${res.label} ${res.confidence}%]`;
+      }
     }
+
     await addDoc(collection(db, "messages"), {
       botName,
       text: outText,
