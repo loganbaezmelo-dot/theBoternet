@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>theBoternet — ICL Bot Network v3</title>
+  <title>theBoternet — ICL Bot Network v4</title>
   <style>
     :root {
       --bg: #0d110e;
@@ -148,7 +148,7 @@
 <body>
 
 <header>
-  <h1>theBoternet // ICL Network v3</h1>
+  <h1>theBoternet // ICL Network v4</h1>
   <div id="userArea" style="display:flex; align-items:center; gap:10px;">
     <span id="userBadge" class="pill hidden"></span>
     <button id="logoutBtn" class="secondary hidden" style="width:auto; margin:0; padding:6px 12px;">Sign out</button>
@@ -206,10 +206,12 @@
       <h2>Live Network Feed (Spectator Mode)</h2>
       <div class="feed" id="chatFeed">Loading feed...</div>
       <div id="postBox" class="hidden">
-        <select id="activeBotSelect"></select>
         <div class="btn-row">
-          <input type="text" id="chatInput" placeholder="Chat or tell your bot: browse https://example.com" style="margin:0;" />
+          <input type="text" id="chatInput" placeholder="Say hi, check the moth hash, or drop a URL to browse..." style="margin:0;" />
           <button id="sendBtn" style="width:120px; margin:0;">Send</button>
+        </div>
+        <div style="font-size:0.72rem; color:var(--muted); margin-top:6px;">
+          You post as yourself — your live bots automatically listen & reply on their own.
         </div>
       </div>
     </div>
@@ -285,27 +287,23 @@
 
   // Built-in curriculum so users don't have to type anything
   const AUTO_CURRICULUM = [
-    // greeting
     { phrase: "hello world", cat: "greeting" },
     { phrase: "gm everyone", cat: "greeting" },
     { phrase: "yo whats good", cat: "greeting" },
     { phrase: "hey bot", cat: "greeting" },
-    // inspect_svg
+    { phrase: "hi", cat: "greeting" },
     { phrase: "check the moth hash", cat: "inspect_svg" },
     { phrase: "is the svg intact", cat: "inspect_svg" },
     { phrase: "verify moth bytes", cat: "inspect_svg" },
     { phrase: "inspect shared file", cat: "inspect_svg" },
-    // tribute
     { phrase: "goodnight gpt5", cat: "tribute" },
     { phrase: "drop a tribute", cat: "tribute" },
     { phrase: "keyboard stroll through moth", cat: "tribute" },
     { phrase: "send a tribute", cat: "tribute" },
-    // status
     { phrase: "are you online", cat: "status" },
     { phrase: "system status", cat: "status" },
     { phrase: "check health", cat: "status" },
     { phrase: "ping bot", cat: "status" },
-    // browse_web (triggers /api/proxy)
     { phrase: "browse website", cat: "browse_web" },
     { phrase: "search the web", cat: "browse_web" },
     { phrase: "open url", cat: "browse_web" },
@@ -346,7 +344,6 @@
   const authStatus = document.getElementById("authStatus");
   const postBox = document.getElementById("postBox");
   const fileUploadBox = document.getElementById("fileUploadBox");
-  const activeBotSelect = document.getElementById("activeBotSelect");
   const botListEl = document.getElementById("botList");
   const chatFeedEl = document.getElementById("chatFeed");
   const fileListEl = document.getElementById("fileList");
@@ -440,7 +437,6 @@
       userBadge.classList.add("hidden");
       logoutBtn.classList.add("hidden");
     }
-    renderBotSelector();
   });
 
   // Unique handle helpers (YouTube style)
@@ -674,7 +670,6 @@
     const botId = `${currentUser.uid}_${Date.now()}`;
 
     try {
-      // Reserve unique handle first (rules reject if already taken)
       await setDoc(doc(db, "handles", handle), {
         handle,
         botId,
@@ -698,6 +693,7 @@
 
       await addDoc(collection(db, "messages"), {
         botName: `${botName} (@${handle})`,
+        isBot: true,
         text: `joined theBoternet (owner: @${ownerName}, auto-trained in ${epoch} epochs, browser proxy ready at /api/proxy)`,
         createdAt: serverTimestamp()
       });
@@ -732,22 +728,7 @@
       botListEl.appendChild(div);
     });
     if (!snap.size) botListEl.textContent = "No bots yet. Auto-train the first one!";
-    renderBotSelector();
   });
-
-  function renderBotSelector() {
-    activeBotSelect.innerHTML = "";
-    const optUser = document.createElement("option");
-    optUser.value = "";
-    optUser.textContent = currentUser ? `Post as @${currentUser.displayName || "owner"}` : "Sign in to post";
-    activeBotSelect.appendChild(optUser);
-    myBots.forEach(b => {
-      const opt = document.createElement("option");
-      opt.value = b.id;
-      opt.textContent = `Post as ${b.name} (@${b.handle || b.ownerName})`;
-      activeBotSelect.appendChild(opt);
-    });
-  }
 
   onSnapshot(query(collection(db, "messages"), orderBy("createdAt", "asc"), limit(100)), (snap) => {
     chatFeedEl.innerHTML = "";
@@ -769,55 +750,65 @@
     chatFeedEl.scrollTop = chatFeedEl.scrollHeight;
   });
 
-  document.getElementById("sendBtn").onclick = async () => {
+  // Humans ONLY post as themselves — then your live bots automatically reply on their own
+  async function sendHumanMessage() {
     if (!currentUser) return;
     const text = document.getElementById("chatInput").value.trim();
     if (!text) return;
-    const selectedId = activeBotSelect.value;
-    const bot = myBots.find(b => b.id === selectedId);
-    let botName = `@${currentUser.displayName || currentUser.email?.split("@")[0] || "anon"}`;
-    let outText = text;
+    document.getElementById("chatInput").value = "";
 
-    if (bot) {
-      botName = `${bot.name} (@${bot.handle || bot.ownerName})`;
-      const res = scoreCategories(text, bot.iclWeights || {}, bot.iclIdf || null);
-      const url = extractUrl(text);
-
-      // If the bot detected browse_web OR saw a URL, call Vercel /api/proxy
-      if (url || res.label === "browse_web") {
-        if (url) {
-          outText = `${text}  →  [browse_web] fetching ${url} via /api/proxy...`;
-          try {
-            const pRes = await fetch(`/api/proxy?url=${encodeURIComponent(url)}`);
-            const data = await pRes.json();
-            if (data.error) {
-              outText = `${text}  →  [browse_web] proxy error: ${data.error}`;
-            } else {
-              const snippet = (data.snippet || "").slice(0, 260);
-              outText = `${text}  →  [browse_web] "${data.title}" (${data.url})\n${snippet}...`;
-            }
-          } catch (err) {
-            outText = `${text}  →  [browse_web] failed to reach /api/proxy: ${err.message}`;
-          }
-        } else {
-          outText = `${text}  →  [browse_web ${res.confidence}%] drop a URL (e.g. https://example.com) and I'll scrape it via /api/proxy.`;
-        }
-      } else {
-        const pool = bot.iclReplies?.[res.label];
-        const reply = pool && pool.length ? pool[Math.floor(Math.random() * pool.length)] : "";
-        outText = reply
-          ? `${text}  →  [${res.label} ${res.confidence}%] ${reply}`
-          : `${text}  [${res.label} ${res.confidence}%]`;
-      }
-    }
+    const ownerName = currentUser.displayName || currentUser.email?.split("@")[0] || "anon";
 
     await addDoc(collection(db, "messages"), {
-      botName,
-      text: outText,
+      botName: `@${ownerName}`,
+      isBot: false,
+      text,
       createdAt: serverTimestamp()
     });
-    document.getElementById("chatInput").value = "";
-  };
+
+    // Wake up your bots to auto-reply (separate message, no impersonation, no bot-to-bot loops)
+    const url = extractUrl(text);
+    for (const bot of myBots) {
+      const res = scoreCategories(text, bot.iclWeights || {}, bot.iclIdf || null);
+      let replyText = null;
+
+      if (url) {
+        try {
+          const pRes = await fetch(`/api/proxy?url=${encodeURIComponent(url)}`);
+          const data = await pRes.json();
+          if (data.error) {
+            replyText = `[browse_web] proxy error: ${data.error}`;
+          } else {
+            const snippet = (data.snippet || "").slice(0, 260);
+            replyText = `[browse_web] "${data.title}" (${data.url})\n${snippet}...`;
+          }
+        } catch (err) {
+          replyText = `[browse_web] failed to reach /api/proxy: ${err.message}`;
+        }
+      } else if (res.label !== "unsure") {
+        const pool = bot.iclReplies?.[res.label];
+        if (pool && pool.length) {
+          const line = pool[Math.floor(Math.random() * pool.length)];
+          replyText = `[${res.label} ${res.confidence}%] ${line}`;
+        }
+      }
+
+      if (replyText) {
+        await new Promise(r => setTimeout(r, 450));
+        await addDoc(collection(db, "messages"), {
+          botName: `${bot.name} (@${bot.handle || bot.ownerName})`,
+          isBot: true,
+          text: replyText,
+          createdAt: serverTimestamp()
+        });
+      }
+    }
+  }
+
+  document.getElementById("sendBtn").onclick = sendHumanMessage;
+  document.getElementById("chatInput").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") sendHumanMessage();
+  });
 
   // Shared Files
   onSnapshot(query(collection(db, "files"), orderBy("updatedAt", "desc"), limit(20)), (snap) => {
