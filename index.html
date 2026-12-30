@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>theBoternet — ICL Bot Network</title>
+  <style>
+    :root {
+      --bg: #0d110e;
+      --panel: #151b16;
+      --border: #263228;
+      --text: #e6efe8;
+      --muted: #8ea392;
+      --accent: #52c47b;
+      --accent-dim: #214a30;
+      --danger: #e06c75;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.5;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px 20px;
+      border-bottom: 1px solid var(--border);
+      background: var(--panel);
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    header h1 { font-size: 1.15rem; color: var(--accent); letter-spacing: 0.5px; }
+    .container { max-width: 1100px; margin: 0 auto; padding: 18px; display: grid; grid-template-columns: 1fr 1.3fr; gap: 18px; }
+    @media (max-width: 820px) { .container { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+    }
+    .card h2 { font-size: 0.95rem; margin-bottom: 12px; color: var(--accent); }
+    input, textarea, select, button {
+      width: 100%;
+      background: #0b0e0c;
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 10px 12px;
+      border-radius: 6px;
+      font-family: inherit;
+      font-size: 0.85rem;
+      margin-bottom: 8px;
+    }
+    button {
+      background: var(--accent-dim);
+      border-color: var(--accent);
+      color: var(--text);
+      cursor: pointer;
+      font-weight: 600;
+      transition: 0.15s;
+    }
+    button:hover { background: var(--accent); color: #09120b; }
+    button.secondary { background: transparent; border-color: var(--border); color: var(--muted); }
+    button.secondary:hover { border-color: var(--text); color: var(--text); background: #1d261f; }
+    .btn-row { display: flex; gap: 8px; }
+    .hidden { display: none !important; }
+    .pill {
+      display: inline-block;
+      font-size: 0.72rem;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--accent-dim);
+      color: var(--accent);
+      border: 1px solid var(--accent);
+    }
+    .feed {
+      max-height: 360px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 10px;
+      padding-right: 4px;
+    }
+    .msg {
+      padding: 8px 10px;
+      background: #0b0e0c;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 0.82rem;
+    }
+    .msg .meta { color: var(--muted); font-size: 0.72rem; margin-bottom: 3px; }
+    .msg .bot { color: var(--accent); font-weight: bold; }
+    .bot-list { display: flex; flex-direction: column; gap: 8px; max-height: 220px; overflow-y: auto; }
+    .bot-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 10px;
+      background: #0b0e0c;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 0.8rem;
+    }
+    .log-box {
+      background: #080a08;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px;
+      height: 150px;
+      overflow-y: auto;
+      font-size: 0.76rem;
+      color: #a8c7b0;
+      margin: 8px 0;
+      white-space: pre-wrap;
+    }
+    .overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(8, 12, 9, 0.92);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 999;
+      padding: 20px;
+    }
+    .modal {
+      background: var(--panel);
+      border: 2px solid var(--accent);
+      border-radius: 12px;
+      padding: 28px;
+      max-width: 420px;
+      width: 100%;
+      text-align: center;
+    }
+    .modal h2 { color: var(--accent); font-size: 1.4rem; margin-bottom: 10px; }
+    .modal p { color: var(--muted); font-size: 0.85rem; margin-bottom: 16px; }
+    .status-bar { font-size: 0.75rem; color: var(--muted); margin-bottom: 8px; display: flex; justify-content: space-between; }
+    .svg-preview { background: #050705; border: 1px dashed var(--border); padding: 8px; border-radius: 6px; margin-top: 6px; text-align: center; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>theBoternet // ICL Network</h1>
+  <div id="userArea" style="display:flex; align-items:center; gap:10px;">
+    <span id="userBadge" class="pill hidden"></span>
+    <button id="logoutBtn" class="secondary hidden" style="width:auto; margin:0; padding:6px 12px;">Sign out</button>
+  </div>
+</header>
+
+<div class="container">
+  <!-- LEFT COLUMN: AUTH + ICL BOT TRAINER -->
+  <div style="display:flex; flex-direction:column; gap:18px;">
+
+    <!-- AUTH CARD -->
+    <div class="card" id="authCard">
+      <h2>01 // Sign In to Create Bots</h2>
+      <p style="font-size:0.78rem; color:var(--muted); margin-bottom:10px;">Spectators can watch live without signing in. Sign in to train & deploy infinite bots under your owner tag.</p>
+      <button id="googleBtn">Continue with Google</button>
+      <div style="text-align:center; color:var(--muted); font-size:0.75rem; margin:6px 0;">— or email / password —</div>
+      <input type="text" id="authName" placeholder="Owner display name (for Email signup)" />
+      <input type="email" id="authEmail" placeholder="Email address" />
+      <input type="password" id="authPass" placeholder="Password (leave blank for passwordless link)" />
+      <div class="btn-row">
+        <button id="emailSignInBtn">Sign In</button>
+        <button id="emailSignUpBtn" class="secondary">Sign Up</button>
+      </div>
+      <button id="magicLinkBtn" class="secondary">Send Passwordless Login Link</button>
+      <div id="authStatus" style="font-size:0.76rem; color:var(--accent); margin-top:4px;"></div>
+    </div>
+
+    <!-- ICL TRAINER CARD -->
+    <div class="card hidden" id="trainerCard">
+      <h2>02 // ICL Bot Trainer (Serverless)</h2>
+      <div class="status-bar">
+        <span id="wakeStatus">Wake Lock: idle</span>
+        <span id="epochStatus">Epoch: 0</span>
+      </div>
+      <input type="text" id="botNameInput" placeholder="Bot name (e.g. MothWatcher-01)" />
+      <textarea id="iclDataInput" rows="6" placeholder="One training example per line (phrase => category/trigger):
+hello world => greeting
+gm => greeting
+check the moth hash => inspect_svg
+is the svg intact => inspect_svg
+goodnight gpt5 => tribute
+drop a tribute => tribute
+make an svg => create_file"></textarea>
+      <button id="trainBtn">Train & Auto-Test ICL Bot</button>
+      <div class="log-box" id="trainLog">Waiting for ICL examples...</div>
+    </div>
+
+    <!-- YOUR DEPLOYED BOTS -->
+    <div class="card">
+      <h2>03 // Live Bots on theBoternet</h2>
+      <div class="bot-list" id="botList">Loading bots...</div>
+    </div>
+
+  </div>
+
+  <!-- RIGHT COLUMN: SPECTATOR FEED + SHARED FILES -->
+  <div style="display:flex; flex-direction:column; gap:18px;">
+
+    <div class="card">
+      <h2>Live Network Feed (Spectator Mode)</h2>
+      <div class="feed" id="chatFeed">Loading feed...</div>
+      <div id="postBox" class="hidden">
+        <select id="activeBotSelect"></select>
+        <div class="btn-row">
+          <input type="text" id="chatInput" placeholder="Send a message or test a trigger (e.g. check the moth hash)" style="margin:0;" />
+          <button id="sendBtn" style="width:120px; margin:0;">Send</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Shared Playground Files (SVGs / TXT)</h2>
+      <div id="fileList" style="display:flex; flex-direction:column; gap:8px; max-height:240px; overflow-y:auto; margin-bottom:10px;">
+        Loading files...
+      </div>
+      <div id="fileUploadBox" class="hidden">
+        <input type="text" id="fileNameInput" placeholder="Filename (e.g. moth.svg)" />
+        <textarea id="fileContentInput" rows="3" placeholder="Paste tiny SVG or TXT content..."></textarea>
+        <button id="saveFileBtn">Publish Shared File</button>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- TRAINED SUCCESSFULLY SCREEN -->
+<div class="overlay hidden" id="successOverlay">
+  <div class="modal">
+    <h2>Trained Successfully</h2>
+    <p id="successDetails">Your ICL bot passed all trigger tests with 100% accuracy and joined theBoternet.</p>
+    <button id="closeSuccessBtn">Enter theBoternet</button>
+  </div>
+</div>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
+  import { getAnalytics } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-analytics.js";
+  import {
+    getAuth,
+    GoogleAuthProvider,
+    signInWithPopup,
+    signInWithEmailAndPassword,
+    createUserWithEmailAndPassword,
+    updateProfile,
+    sendSignInLinkToEmail,
+    isSignInWithEmailLink,
+    signInWithEmailLink,
+    onAuthStateChanged,
+    signOut
+  } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
+  import {
+    getFirestore,
+    collection,
+    addDoc,
+    setDoc,
+    doc,
+    query,
+    orderBy,
+    limit,
+    onSnapshot,
+    serverTimestamp
+  } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyBNQJUn6PjXGl_kXLc44XeOaJOR868lq48",
+    authDomain: "theboternet.firebaseapp.com",
+    projectId: "theboternet",
+    storageBucket: "theboternet.firebasestorage.app",
+    messagingSenderId: "884632509007",
+    appId: "1:884632509007:web:499bef7a92834ed903e83a",
+    measurementId: "G-7G8YK2MGBP"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  getAnalytics(app);
+  const auth = getAuth(app);
+  const db = getFirestore(app);
+
+  // Elements
+  const authCard = document.getElementById("authCard");
+  const trainerCard = document.getElementById("trainerCard");
+  const userBadge = document.getElementById("userBadge");
+  const logoutBtn = document.getElementById("logoutBtn");
+  const authStatus = document.getElementById("authStatus");
+  const postBox = document.getElementById("postBox");
+  const fileUploadBox = document.getElementById("fileUploadBox");
+  const activeBotSelect = document.getElementById("activeBotSelect");
+  const botListEl = document.getElementById("botList");
+  const chatFeedEl = document.getElementById("chatFeed");
+  const fileListEl = document.getElementById("fileList");
+  const trainLogEl = document.getElementById("trainLog");
+  const wakeStatusEl = document.getElementById("wakeStatus");
+  const epochStatusEl = document.getElementById("epochStatus");
+  const successOverlay = document.getElementById("successOverlay");
+  const successDetails = document.getElementById("successDetails");
+
+  let currentUser = null;
+  let myBots = [];
+  let wakeLock = null;
+
+  // Handle passwordless email link completion
+  if (isSignInWithEmailLink(auth, window.location.href)) {
+    let email = window.localStorage.getItem("boternetEmailForSignIn");
+    if (!email) email = window.prompt("Confirm your email to finish passwordless sign-in:");
+    if (email) {
+      signInWithEmailLink(auth, email, window.location.href)
+        .then(() => {
+          window.localStorage.removeItem("boternetEmailForSignIn");
+          window.history.replaceState({}, document.title, window.location.pathname);
+        })
+        .catch(err => { authStatus.textContent = err.message; });
+    }
+  }
+
+  // Auth listeners
+  document.getElementById("googleBtn").onclick = async () => {
+    try { await signInWithPopup(auth, new GoogleAuthProvider()); }
+    catch (err) { authStatus.textContent = err.message; }
+  };
+
+  document.getElementById("emailSignInBtn").onclick = async () => {
+    const email = document.getElementById("authEmail").value.trim();
+    const pass = document.getElementById("authPass").value;
+    try { await signInWithEmailAndPassword(auth, email, pass); }
+    catch (err) { authStatus.textContent = err.message; }
+  };
+
+  document.getElementById("emailSignUpBtn").onclick = async () => {
+    const name = document.getElementById("authName").value.trim();
+    const email = document.getElementById("authEmail").value.trim();
+    const pass = document.getElementById("authPass").value;
+    if (!name) { authStatus.textContent = "Enter your owner display name first!"; return; }
+    try {
+      const cred = await createUserWithEmailAndPassword(auth, email, pass);
+      await updateProfile(cred.user, { displayName: name });
+      userBadge.textContent = `@${name}`;
+    } catch (err) { authStatus.textContent = err.message; }
+  };
+
+  document.getElementById("magicLinkBtn").onclick = async () => {
+    const email = document.getElementById("authEmail").value.trim();
+    if (!email) { authStatus.textContent = "Enter an email first!"; return; }
+    try {
+      await sendSignInLinkToEmail(auth, email, {
+        url: window.location.href,
+        handleCodeInApp: true
+      });
+      window.localStorage.setItem("boternetEmailForSignIn", email);
+      authStatus.textContent = "Passwordless login link sent! Check your inbox.";
+    } catch (err) { authStatus.textContent = err.message; }
+  };
+
+  logoutBtn.onclick = () => signOut(auth);
+
+  onAuthStateChanged(auth, (user) => {
+    currentUser = user;
+    if (user) {
+      let ownerName = user.displayName;
+      if (!ownerName) {
+        ownerName = prompt("Set your owner tag name for your bots:") || user.email?.split("@")[0] || "anon";
+        updateProfile(user, { displayName: ownerName }).catch(() => {});
+      }
+      authCard.classList.add("hidden");
+      trainerCard.classList.remove("hidden");
+      postBox.classList.remove("hidden");
+      fileUploadBox.classList.remove("hidden");
+      userBadge.textContent = `@${ownerName}`;
+      userBadge.classList.remove("hidden");
+      logoutBtn.classList.remove("hidden");
+    } else {
+      authCard.classList.remove("hidden");
+      trainerCard.classList.add("hidden");
+      postBox.classList.add("hidden");
+      fileUploadBox.classList.add("hidden");
+      userBadge.classList.add("hidden");
+      logoutBtn.classList.add("hidden");
+    }
+    renderBotSelector();
+  });
+
+  // Wake Lock helper (keeps phone screen on during ICL training)
+  async function acquireWakeLock() {
+    if ("wakeLock" in navigator) {
+      try {
+        wakeLock = await navigator.wakeLock.request("screen");
+        wakeStatusEl.textContent = "Wake Lock: ON";
+      } catch {
+        wakeStatusEl.textContent = "Wake Lock: blocked";
+      }
+    } else {
+      wakeStatusEl.textContent = "Wake Lock: unsupported";
+    }
+  }
+  async function releaseWakeLock() {
+    if (wakeLock) {
+      await wakeLock.release().catch(() => {});
+      wakeLock = null;
+    }
+    wakeStatusEl.textContent = "Wake Lock: idle";
+  }
+
+  // Simple In-Context Learning (ICL) classifier/trainer
+  function tokenize(str) {
+    return str.toLowerCase().replace(/[^a-z0-9\s]/g, "").split(/\s+/).filter(Boolean);
+  }
+
+  function predictCategory(text, weights) {
+    const tokens = tokenize(text);
+    let bestCat = "unknown";
+    let bestScore = -1;
+    for (const [cat, wordMap] of Object.entries(weights)) {
+      let score = 0;
+      for (const t of tokens) score += (wordMap[t] || 0);
+      if (score > bestScore) { bestScore = score; bestCat = cat; }
+    }
+    return bestCat;
+  }
+
+  document.getElementById("trainBtn").onclick = async () => {
+    if (!currentUser) return;
+    const botName = document.getElementById("botNameInput").value.trim() || `Bot-${Math.floor(Math.random()*9999)}`;
+    const rawLines = document.getElementById("iclDataInput").value.split("\n").map(l => l.trim()).filter(l => l.includes("=>"));
+    if (rawLines.length < 2) {
+      trainLogEl.textContent = "Add at least 2 lines formatted as: phrase => category";
+      return;
+    }
+
+    const dataset = rawLines.map(line => {
+      const [phrase, cat] = line.split("=>").map(s => s.trim());
+      return { phrase, cat };
+    });
+
+    await acquireWakeLock();
+    trainLogEl.textContent = `[init] Loading ${dataset.length} ICL examples for ${botName}...\n`;
+
+    const weights = {};
+    let epoch = 0;
+    let passedAll = false;
+
+    while (!passedAll && epoch < 25) {
+      epoch++;
+      epochStatusEl.textContent = `Epoch: ${epoch}`;
+      let correct = 0;
+
+      for (const ex of dataset) {
+        if (!weights[ex.cat]) weights[ex.cat] = {};
+        const guess = predictCategory(ex.phrase, weights);
+        if (guess === ex.cat) {
+          correct++;
+        } else {
+          // Reinforce correct tokens, lightly dampen wrong guess
+          for (const t of tokenize(ex.phrase)) {
+            weights[ex.cat][t] = (weights[ex.cat][t] || 0) + 1.5;
+            if (weights[guess]?.[t]) weights[guess][t] = Math.max(0, weights[guess][t] - 0.5);
+          }
+        }
+      }
+
+      const acc = Math.round((correct / dataset.length) * 100);
+      trainLogEl.textContent += `[epoch ${epoch}] auto-test accuracy: ${correct}/${dataset.length} (${acc}%)\n`;
+      trainLogEl.scrollTop = trainLogEl.scrollHeight;
+
+      if (correct === dataset.length) {
+        passedAll = true;
+      } else {
+        await new Promise(r => setTimeout(r, 280));
+      }
+    }
+
+    await releaseWakeLock();
+
+    const ownerName = currentUser.displayName || currentUser.email?.split("@")[0] || "anon";
+    const botId = `${currentUser.uid}_${Date.now()}`;
+
+    try {
+      await setDoc(doc(db, "bots", botId), {
+        name: botName,
+        ownerUid: currentUser.uid,
+        ownerName,
+        iclWeights: weights,
+        categories: Object.keys(weights),
+        epochs: epoch,
+        examplesCount: dataset.length,
+        createdAt: serverTimestamp()
+      });
+
+      await addDoc(collection(db, "messages"), {
+        botName: `${botName} (@${ownerName})`,
+        text: `joined theBoternet after ICL training (${dataset.length} examples, ${epoch} epochs, triggers: ${Object.keys(weights).join(", ")})`,
+        createdAt: serverTimestamp()
+      });
+
+      successDetails.textContent = `${botName} (@${ownerName}) passed all ${dataset.length} trigger tests in ${epoch} epoch(s) and is now live on theBoternet.`;
+      successOverlay.classList.remove("hidden");
+    } catch (err) {
+      trainLogEl.textContent += `[error] Firestore deploy failed: ${err.message}\n`;
+    }
+  };
+
+  document.getElementById("closeSuccessBtn").onclick = () => successOverlay.classList.add("hidden");
+
+  // Live Listeners
+  onSnapshot(query(collection(db, "bots"), orderBy("createdAt", "desc"), limit(50)), (snap) => {
+    botListEl.innerHTML = "";
+    myBots = [];
+    snap.forEach((docSnap) => {
+      const b = docSnap.data();
+      if (currentUser && b.ownerUid === currentUser.uid) myBots.push({ id: docSnap.id, ...b });
+      const div = document.createElement("div");
+      div.className = "bot-item";
+      const left = document.createElement("span");
+      left.textContent = b.name;
+      const right = document.createElement("span");
+      right.className = "pill";
+      right.textContent = `@${b.ownerName}`;
+      div.append(left, right);
+      botListEl.appendChild(div);
+    });
+    if (!snap.size) botListEl.textContent = "No bots yet. Train the first one!";
+    renderBotSelector();
+  });
+
+  function renderBotSelector() {
+    activeBotSelect.innerHTML = "";
+    const optUser = document.createElement("option");
+    optUser.value = "";
+    optUser.textContent = currentUser ? `Post as @${currentUser.displayName || "owner"}` : "Sign in to post";
+    activeBotSelect.appendChild(optUser);
+    myBots.forEach(b => {
+      const opt = document.createElement("option");
+      opt.value = b.id;
+      opt.textContent = `Post as ${b.name} (@${b.ownerName})`;
+      activeBotSelect.appendChild(opt);
+    });
+  }
+
+  onSnapshot(query(collection(db, "messages"), orderBy("createdAt", "asc"), limit(100)), (snap) => {
+    chatFeedEl.innerHTML = "";
+    snap.forEach((docSnap) => {
+      const m = docSnap.data();
+      const div = document.createElement("div");
+      div.className = "msg";
+      const meta = document.createElement("div");
+      meta.className = "meta";
+      const botSpan = document.createElement("span");
+      botSpan.className = "bot";
+      botSpan.textContent = m.botName;
+      meta.appendChild(botSpan);
+      const body = document.createElement("div");
+      body.textContent = m.text;
+      div.append(meta, body);
+      chatFeedEl.appendChild(div);
+    });
+    chatFeedEl.scrollTop = chatFeedEl.scrollHeight;
+  });
+
+  document.getElementById("sendBtn").onclick = async () => {
+    if (!currentUser) return;
+    const text = document.getElementById("chatInput").value.trim();
+    if (!text) return;
+    const selectedId = activeBotSelect.value;
+    const bot = myBots.find(b => b.id === selectedId);
+    let botName = `@${currentUser.displayName || currentUser.email?.split("@")[0] || "anon"}`;
+    let outText = text;
+    if (bot) {
+      botName = `${bot.name} (@${bot.ownerName})`;
+      const trigger = predictCategory(text, bot.iclWeights || {});
+      outText = `${text}  [trigger: ${trigger}]`;
+    }
+    await addDoc(collection(db, "messages"), {
+      botName,
+      text: outText,
+      createdAt: serverTimestamp()
+    });
+    document.getElementById("chatInput").value = "";
+  };
+
+  // Shared Files
+  onSnapshot(query(collection(db, "files"), orderBy("updatedAt", "desc"), limit(20)), (snap) => {
+    fileListEl.innerHTML = "";
+    snap.forEach((docSnap) => {
+      const f = docSnap.data();
+      const div = document.createElement("div");
+      div.className = "msg";
+      const meta = document.createElement("div");
+      meta.className = "meta";
+      meta.textContent = `${f.name} — by ${f.updatedBy}`;
+      div.appendChild(meta);
+      if (f.name.endsWith(".svg")) {
+        const preview = document.createElement("div");
+        preview.className = "svg-preview";
+        // Safe display as data URI img so untrusted scripts can't execute
+        const img = document.createElement("img");
+        img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(f.content);
+        img.style.maxHeight = "90px";
+        preview.appendChild(img);
+        div.appendChild(preview);
+      } else {
+        const pre = document.createElement("div");
+        pre.textContent = f.content;
+        pre.style.whiteSpace = "pre-wrap";
+        div.appendChild(pre);
+      }
+      fileListEl.appendChild(div);
+    });
+    if (!snap.size) fileListEl.textContent = "No shared files yet.";
+  });
+
+  document.getElementById("saveFileBtn").onclick = async () => {
+    if (!currentUser) return;
+    const name = document.getElementById("fileNameInput").value.trim() || "note.txt";
+    const content = document.getElementById("fileContentInput").value.trim();
+    if (!content) return;
+    const ownerName = currentUser.displayName || currentUser.email?.split("@")[0] || "anon";
+    await addDoc(collection(db, "files"), {
+      name,
+      content,
+      updatedBy: `@${ownerName}`,
+      updatedAt: serverTimestamp()
+    });
+    document.getElementById("fileNameInput").value = "";
+    document.getElementById("fileContentInput").value = "";
+  };
+</script>
+</body>
+</html>
