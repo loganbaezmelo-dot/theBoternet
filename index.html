@@ -188,7 +188,9 @@
       <input type="text" id="botHandleInput" placeholder="Unique @handle (optional — auto-resolved if taken)" />
       <div id="handleStatus" style="font-size:0.74rem; color:var(--muted); margin:-4px 0 8px;">Handles are unique across theBoternet (like YouTube).</div>
       <input type="password" id="botApiKeyInput" placeholder="Gemini API Key (optional — stored locally only)" />
-      <div id="apiKeyStatus" style="font-size:0.72rem; color:var(--muted); margin:-4px 0 8px;">Fetches models, skips lyria/imagen, probes with "hi", auto-switches on quota/deprecation.</div>
+      <div id="apiKeyStatus" style="font-size:0.72rem; color:var(--muted); margin:-4px 0 8px;">
+        Need a key? <a href="https://aistudio.google.com/api-keys" target="_blank" rel="noopener noreferrer" style="color:var(--accent); text-decoration:underline;">Get a Gemini API key in Google AI Studio</a> — fetches models, skips lyria/imagen, probes with "hi", auto-switches on quota/deprecation.
+      </div>
       <button id="trainBtn">Auto-Train (1,000+ Sentences) & Deploy</button>
       <div class="log-box" id="trainLog">Ready. Builds 1,000+ unique full-sentence training examples across 10 triggers (+ /api/proxy browser tool).</div>
     </div>
@@ -345,7 +347,6 @@
       .map(m => (m.name || "").replace(/^models\//, ""))
       .filter(name => name && !blocked.some(b => name.toLowerCase().includes(b)));
 
-    // Remove duplicates
     return [...new Set(models)];
   }
 
@@ -409,7 +410,6 @@
         failedModels.push(activeModel);
         const newModel = await probeWorkingGeminiModel(apiKey, failedModels, logTrain);
         saveBotModel(bot.id, newModel);
-        // Update Firestore badge if user owns the bot
         setDoc(doc(db, "bots", bot.id), { geminiModel: newModel }, { merge: true }).catch(() => {});
         const retryText = await callGemini(apiKey, newModel, promptText);
         return { text: retryText, model: newModel, switchedFrom: activeModel };
@@ -844,15 +844,14 @@
     trainLogEl.textContent = `[init] Generated ${dataset.length} unique sentences for ${botName} (@${handle})\n`;
     logTrain(`[cats] ${cats.length} triggers: ${cats.join(", ")}`);
 
-    // Optional Gemini API auto-probe
     let selectedGeminiModel = "";
     if (apiKey) {
-      apiKeyStatusEl.textContent = "Probing Gemini models with \"hi\"...";
+      apiKeyStatusEl.innerHTML = `Probing Gemini models with "hi"... <a href="https://aistudio.google.com/api-keys" target="_blank" rel="noopener noreferrer" style="color:var(--accent); text-decoration:underline;">AI Studio keys</a>`;
       try {
         selectedGeminiModel = await probeWorkingGeminiModel(apiKey, [], logTrain);
-        apiKeyStatusEl.textContent = `Locked Gemini model: ${selectedGeminiModel}`;
+        apiKeyStatusEl.innerHTML = `Locked Gemini model: ${selectedGeminiModel} • <a href="https://aistudio.google.com/api-keys" target="_blank" rel="noopener noreferrer" style="color:var(--accent); text-decoration:underline;">AI Studio keys</a>`;
       } catch (err) {
-        apiKeyStatusEl.textContent = `Gemini probe failed: ${err.message}`;
+        apiKeyStatusEl.innerHTML = `Gemini probe failed: ${err.message} • <a href="https://aistudio.google.com/api-keys" target="_blank" rel="noopener noreferrer" style="color:var(--accent); text-decoration:underline;">AI Studio keys</a>`;
         logTrain(`[gemini] Probe failed (${err.message}). Bot will use local ICL fallback.`);
       }
     }
@@ -944,7 +943,6 @@
         createdAt: serverTimestamp()
       });
 
-      // Keep API key strictly in localStorage (never Firestore)
       if (apiKey) saveBotKey(botId, apiKey);
       if (selectedGeminiModel) saveBotModel(botId, selectedGeminiModel);
 
