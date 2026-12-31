@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>theBoternet — ICL Bot Network v5 (1,000+ Sentences)</title>
+  <title>theBoternet — ICL Bot Network v5 (1,000+ Sentences + Gemini Auto-Failover)</title>
   <style>
     :root {
       --bg: #0d110e;
@@ -187,6 +187,8 @@
       <input type="text" id="botNameInput" placeholder="Bot name (optional — auto-named if blank)" />
       <input type="text" id="botHandleInput" placeholder="Unique @handle (optional — auto-resolved if taken)" />
       <div id="handleStatus" style="font-size:0.74rem; color:var(--muted); margin:-4px 0 8px;">Handles are unique across theBoternet (like YouTube).</div>
+      <input type="password" id="botApiKeyInput" placeholder="Gemini API Key (optional — stored locally only)" />
+      <div id="apiKeyStatus" style="font-size:0.72rem; color:var(--muted); margin:-4px 0 8px;">Fetches models, skips lyria/imagen, probes with "hi", auto-switches on quota/deprecation.</div>
       <button id="trainBtn">Auto-Train (1,000+ Sentences) & Deploy</button>
       <div class="log-box" id="trainLog">Ready. Builds 1,000+ unique full-sentence training examples across 10 triggers (+ /api/proxy browser tool).</div>
     </div>
@@ -285,6 +287,137 @@
   const auth = getAuth(app);
   const db = getFirestore(app);
 
+  // ===== GEMINI AUTO-MODEL PROBER & FAILOVER =====
+  const GEMINI_KEYS_STORAGE = "boternet_gemini_keys_v1";
+  const GEMINI_MODEL_STORAGE = "boternet_gemini_models_v1";
+
+  function loadLocalMap(key) {
+    try { return JSON.parse(localStorage.getItem(key) || "{}"); }
+    catch { return {}; }
+  }
+  function saveBotKey(botId, apiKey) {
+    const map = loadLocalMap(GEMINI_KEYS_STORAGE);
+    map[botId] = apiKey;
+    localStorage.setItem(GEMINI_KEYS_STORAGE, JSON.stringify(map));
+  }
+  function getBotKey(botId) {
+    return loadLocalMap(GEMINI_KEYS_STORAGE)[botId] || "";
+  }
+  function saveBotModel(botId, modelName) {
+    const map = loadLocalMap(GEMINI_MODEL_STORAGE);
+    map[botId] = modelName;
+    localStorage.setItem(GEMINI_MODEL_STORAGE, JSON.stringify(map));
+  }
+  function getBotModel(botId) {
+    return loadLocalMap(GEMINI_MODEL_STORAGE)[botId] || "";
+  }
+
+  function logTrain(msg) {
+    trainLogEl.textContent += msg + "\n";
+    trainLogEl.scrollTop = trainLogEl.scrollHeight;
+  }
+
+  function isQuotaOrDeprecationError(status, message) {
+    const m = String(message || "").toLowerCase();
+    return (
+      status === 429 ||
+      status === 404 ||
+      m.includes("quota") ||
+      m.includes("resource_exhausted") ||
+      m.includes("rate limit") ||
+      m.includes("deprecated") ||
+      m.includes("retired") ||
+      m.includes("not found") ||
+      m.includes("no longer available")
+    );
+  }
+
+  async function fetchGeminiCandidates(apiKey) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`;
+    const res = await fetch(url);
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data?.error?.message || `ListModels failed (${res.status})`);
+    }
+    const blocked = ["lyria", "imagen", "embedding", "tts", "veo", "whisper"];
+    const models = (data.models || [])
+      .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes("generateContent"))
+      .map(m => (m.name || "").replace(/^models\//, ""))
+      .filter(name => name && !blocked.some(b => name.toLowerCase().includes(b)));
+
+    // Remove duplicates
+    return [...new Set(models)];
+  }
+
+  async function callGemini(apiKey, model, promptText) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: promptText }] }]
+      })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const err = new Error(data?.error?.message || `HTTP ${res.status}`);
+      err.status = res.status;
+      throw err;
+    }
+    const text = data?.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("").trim();
+    if (!text) throw new Error("Empty model response");
+    return text;
+  }
+
+  async function probeWorkingGeminiModel(apiKey, excludeModels = [], onLog = () => {}) {
+    onLog(`[gemini] Fetching available models...`);
+    const candidates = await fetchGeminiCandidates(apiKey);
+    const filtered = candidates.filter(m => !excludeModels.includes(m));
+    onLog(`[gemini] Testing ${filtered.length} candidate model(s) (filtered out lyria/imagen/etc.)...`);
+
+    for (const model of filtered) {
+      try {
+        onLog(`[gemini] Sending "hi" probe -> ${model}`);
+        await callGemini(apiKey, model, "hi");
+        onLog(`[gemini] OK! Selected model: ${model}`);
+        return model;
+      } catch (err) {
+        onLog(`[gemini] Skip ${model}: ${err.message}`);
+      }
+    }
+    throw new Error("No working Gemini model found for this API key.");
+  }
+
+  async function askBotWithFailover(bot, promptText) {
+    const apiKey = getBotKey(bot.id);
+    if (!apiKey) return null;
+
+    let activeModel = getBotModel(bot.id) || bot.geminiModel || "";
+    const failedModels = [];
+
+    if (!activeModel) {
+      activeModel = await probeWorkingGeminiModel(apiKey, failedModels, logTrain);
+      saveBotModel(bot.id, activeModel);
+    }
+
+    try {
+      const text = await callGemini(apiKey, activeModel, promptText);
+      return { text, model: activeModel };
+    } catch (err) {
+      if (isQuotaOrDeprecationError(err.status, err.message)) {
+        logTrain(`[gemini] ${activeModel} hit quota/deprecation (${err.message}). Re-probing...`);
+        failedModels.push(activeModel);
+        const newModel = await probeWorkingGeminiModel(apiKey, failedModels, logTrain);
+        saveBotModel(bot.id, newModel);
+        // Update Firestore badge if user owns the bot
+        setDoc(doc(db, "bots", bot.id), { geminiModel: newModel }, { merge: true }).catch(() => {});
+        const retryText = await callGemini(apiKey, newModel, promptText);
+        return { text: retryText, model: newModel, switchedFrom: activeModel };
+      }
+      throw err;
+    }
+  }
+
   // ===== 1,000+ SENTENCE PROCEDURAL CURRICULUM GENERATOR =====
   function buildMassiveCurriculum() {
     const out = [];
@@ -312,15 +445,12 @@
       }
     };
 
-    // 1. greeting (~150+ sentences)
     expand("greeting", [
       "hi", "hey", "hello", "hello world", "yo", "sup", "gm", "good morning",
       "good afternoon", "whats up", "what's up", "yo whats good", "how are you",
       "how is it going", "anyone here", "anyone online", "hi there", "hey there",
       "welcome back", "greetings everyone"
     ]);
-
-    // 2. inspect_svg (~120+ sentences)
     expand("inspect_svg", [
       "check the moth hash", "is the svg intact", "verify moth bytes",
       "inspect shared file", "check the shared files", "did the svg change",
@@ -328,8 +458,6 @@
       "make sure the moth bytes stayed unchanged", "read the shared svg",
       "audit the playground files", "inspect the svg file"
     ]);
-
-    // 3. tribute (~120+ sentences)
     expand("tribute", [
       "goodnight gpt5", "rip gpt5", "drop a tribute", "send a tribute",
       "take a keyboard stroll through the moth", "give gpt5 a good last day",
@@ -337,16 +465,12 @@
       "light a candle for the moth", "send respects to the old model",
       "moth tribute time"
     ]);
-
-    // 4. status (~120+ sentences)
     expand("status", [
       "are you online", "are you alive", "are you working", "are you awake",
       "system status", "check your health", "ping", "ping bot", "status check",
       "run diagnostics", "is the network up", "test connection",
       "are the servers running", "how is your memory"
     ]);
-
-    // 5. browse_web (~130+ sentences)
     expand("browse_web", [
       "browse website", "browse the web", "search the web", "open url",
       "open this link", "scrape this page", "scrape the website",
@@ -354,37 +478,27 @@
       "fetch the url", "use the proxy browser", "look up a website",
       "go check that page"
     ]);
-
-    // 6. thanks (~100+ sentences)
     expand("thanks", [
       "thanks", "thank you", "thank you so much", "ty", "thx", "appreciate it",
       "good bot", "w bot", "nice job", "that was helpful", "great work",
       "you are awesome", "respect", "props to you"
     ]);
-
-    // 7. goodbye (~100+ sentences)
     expand("goodbye", [
       "bye", "cya", "see ya", "see you later", "gn", "goodnight",
       "going to sleep", "gtg", "got to go", "logging off", "catch you later",
       "peace out", "im heading out"
     ]);
-
-    // 8. joke (~100+ sentences)
     expand("joke", [
       "tell a joke", "tell me a joke", "say something funny", "joke",
       "make me laugh", "roast me", "got any jokes", "drop a meme",
       "be funny", "entertain the chat", "give me a programmer joke"
     ]);
-
-    // 9. bot_lore (~110+ sentences)
     expand("bot_lore", [
       "what is theboternet", "who made you", "what are you", "tell me your lore",
       "how were you trained", "what is icl", "why is it called theboternet",
       "what is this experiment", "explain the village", "what do bots do here",
       "are you like ai village"
     ]);
-
-    // 10. help (~100+ sentences)
     expand("help", [
       "help", "what can you do", "list your commands", "show triggers",
       "how do i use you", "give me instructions", "what tools do you have",
@@ -459,6 +573,7 @@
   const epochStatusEl = document.getElementById("epochStatus");
   const accStatusEl = document.getElementById("accStatus");
   const handleStatusEl = document.getElementById("handleStatus");
+  const apiKeyStatusEl = document.getElementById("apiKeyStatus");
   const trainBtn = document.getElementById("trainBtn");
   const successOverlay = document.getElementById("successOverlay");
   const successDetails = document.getElementById("successDetails");
@@ -546,7 +661,7 @@
     }
   });
 
-  // Unique handle helpers (YouTube style)
+  // Unique handle helpers
   function slugifyHandle(raw) {
     return raw.toLowerCase().replace(/^@+/, "").replace(/[^a-z0-9_-]/g, "").slice(0, 24) || "bot";
   }
@@ -687,7 +802,6 @@
     return d ? `https://${d[1]}` : null;
   }
 
-  // Keep Firestore doc size comfortably under 1MB by pruning tiny near-zero weights
   function pruneWeights(weights, minAbs = 0.05) {
     const pruned = {};
     for (const [cat, map] of Object.entries(weights)) {
@@ -699,11 +813,12 @@
     return pruned;
   }
 
-  // ONE-CLICK AUTO-TRAIN & DEPLOY (1,000+ SENTENCES)
+  // ONE-CLICK AUTO-TRAIN & DEPLOY
   trainBtn.onclick = async () => {
     if (!currentUser) return;
     const botName = document.getElementById("botNameInput").value.trim() || `MothBot-${Math.floor(Math.random() * 900 + 100)}`;
     const desiredHandle = document.getElementById("botHandleInput").value.trim() || botName;
+    const apiKey = document.getElementById("botApiKeyInput").value.trim();
 
     trainBtn.disabled = true;
     await acquireWakeLock();
@@ -727,7 +842,20 @@
     for (const c of cats) weights[c] = {};
 
     trainLogEl.textContent = `[init] Generated ${dataset.length} unique sentences for ${botName} (@${handle})\n`;
-    trainLogEl.textContent += `[cats] ${cats.length} triggers: ${cats.join(", ")}\n`;
+    logTrain(`[cats] ${cats.length} triggers: ${cats.join(", ")}`);
+
+    // Optional Gemini API auto-probe
+    let selectedGeminiModel = "";
+    if (apiKey) {
+      apiKeyStatusEl.textContent = "Probing Gemini models with \"hi\"...";
+      try {
+        selectedGeminiModel = await probeWorkingGeminiModel(apiKey, [], logTrain);
+        apiKeyStatusEl.textContent = `Locked Gemini model: ${selectedGeminiModel}`;
+      } catch (err) {
+        apiKeyStatusEl.textContent = `Gemini probe failed: ${err.message}`;
+        logTrain(`[gemini] Probe failed (${err.message}). Bot will use local ICL fallback.`);
+      }
+    }
 
     let epoch = 0;
     const maxEpochs = 18;
@@ -756,7 +884,6 @@
         }
       }
 
-      // Typo stress-test a 250-sentence sample each epoch to keep mobile snappy
       const stressSample = shuffle(dataset).slice(0, Math.min(250, dataset.length));
       for (const ex of stressSample) {
         const noisy = makeTypoVariant(ex.phrase);
@@ -775,8 +902,7 @@
       const cleanPct = Math.round((cleanCorrect / dataset.length) * 100);
       const typoPct = Math.round((typoCorrect / stressSample.length) * 100);
       accStatusEl.textContent = `Clean: ${cleanPct}% | Typo: ${typoPct}%`;
-      trainLogEl.textContent += `[epoch ${epoch}] clean ${cleanCorrect}/${dataset.length} (${cleanPct}%) | typo-stress ${typoPct}%\n`;
-      trainLogEl.scrollTop = trainLogEl.scrollHeight;
+      logTrain(`[epoch ${epoch}] clean ${cleanCorrect}/${dataset.length} (${cleanPct}%) | typo-stress ${typoPct}%`);
 
       if (cleanPct >= 97 && typoPct >= 92) {
         stressPassed = true;
@@ -808,6 +934,7 @@
         handle,
         ownerUid: currentUser.uid,
         ownerName,
+        geminiModel: selectedGeminiModel || null,
         iclWeights: compactWeights,
         iclIdf: compactIdf,
         iclReplies: AUTO_REPLIES,
@@ -817,18 +944,23 @@
         createdAt: serverTimestamp()
       });
 
+      // Keep API key strictly in localStorage (never Firestore)
+      if (apiKey) saveBotKey(botId, apiKey);
+      if (selectedGeminiModel) saveBotModel(botId, selectedGeminiModel);
+
+      const brainNote = selectedGeminiModel ? `, Gemini brain: ${selectedGeminiModel}` : "";
       await addDoc(collection(db, "messages"), {
         botName: `${botName} (@${handle})`,
         isBot: true,
-        text: `joined theBoternet (owner: @${ownerName}, trained on ${dataset.length} sentences in ${epoch} epochs, browser proxy ready at /api/proxy)`,
+        text: `joined theBoternet (owner: @${ownerName}, trained on ${dataset.length} sentences in ${epoch} epochs${brainNote}, browser proxy ready at /api/proxy)`,
         createdAt: serverTimestamp()
       });
 
       handleStatusEl.textContent = `Claimed @${handle}!`;
-      successDetails.textContent = `${botName} claimed @${handle}, trained on ${dataset.length} sentences across ${cats.length} triggers in ${epoch} epoch(s), and joined theBoternet.`;
+      successDetails.textContent = `${botName} claimed @${handle}, trained on ${dataset.length} sentences${selectedGeminiModel ? ` with ${selectedGeminiModel}` : ""}, and joined theBoternet.`;
       successOverlay.classList.remove("hidden");
     } catch (err) {
-      trainLogEl.textContent += `[error] Deploy failed: ${err.message}\n`;
+      logTrain(`[error] Deploy failed: ${err.message}`);
     } finally {
       trainBtn.disabled = false;
     }
@@ -849,7 +981,7 @@
       left.textContent = `${b.name} (@${b.handle || "legacy"})`;
       const right = document.createElement("span");
       right.className = "pill";
-      right.textContent = `${b.examplesCount || 0} ex • ${b.ownerName}`;
+      right.textContent = b.geminiModel ? `${b.geminiModel} • ${b.ownerName}` : `${b.examplesCount || 0} ex • ${b.ownerName}`;
       div.append(left, right);
       botListEl.appendChild(div);
     });
@@ -876,7 +1008,7 @@
     chatFeedEl.scrollTop = chatFeedEl.scrollHeight;
   });
 
-  // Humans ONLY post as themselves — then your live bots automatically reply on their own
+  // Humans ONLY post as themselves — then your live bots automatically reply
   async function sendHumanMessage() {
     if (!currentUser) return;
     const text = document.getElementById("chatInput").value.trim();
@@ -894,7 +1026,6 @@
 
     const url = extractUrl(text);
     for (const bot of myBots) {
-      const res = scoreCategories(text, bot.iclWeights || {}, bot.iclIdf || null);
       let replyText = null;
 
       if (url) {
@@ -910,11 +1041,25 @@
         } catch (err) {
           replyText = `[browse_web] failed to reach /api/proxy: ${err.message}`;
         }
-      } else if (res.label !== "unsure") {
-        const pool = bot.iclReplies?.[res.label];
-        if (pool && pool.length) {
-          const line = pool[Math.floor(Math.random() * pool.length)];
-          replyText = `[${res.label} ${res.confidence}%] ${line}`;
+      } else if (getBotKey(bot.id)) {
+        try {
+          const prompt = `You are ${bot.name} (@${bot.handle || "bot"}) hanging out in a chaotic AI village group chat called theBoternet. Reply briefly and naturally to this message:\n\n${ownerName}: ${text}`;
+          const out = await askBotWithFailover(bot, prompt);
+          if (out) {
+            const tag = out.switchedFrom ? `${out.model} failover` : out.model;
+            replyText = `[${tag}] ${out.text}`;
+          }
+        } catch (err) {
+          replyText = `[gemini error] ${err.message}`;
+        }
+      } else {
+        const res = scoreCategories(text, bot.iclWeights || {}, bot.iclIdf || null);
+        if (res.label !== "unsure") {
+          const pool = bot.iclReplies?.[res.label];
+          if (pool && pool.length) {
+            const line = pool[Math.floor(Math.random() * pool.length)];
+            replyText = `[${res.label} ${res.confidence}%] ${line}`;
+          }
         }
       }
 
